@@ -205,3 +205,20 @@ def test_template_string_in_catch_message(writer):
 
     result = writer.read()
     assert result == "ERROR: 2**8 = 256\n"
+
+
+@pytest.mark.skipif(sys.version_info < (3, 14), reason="Template Strings not supported")
+@pytest.mark.parametrize("colors", [False, True])
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("ref {order_id}", "ref {order_id}"), ({"id": 7}, "{'id': 7}")],
+)
+def test_template_string_with_braces_in_value_and_kwargs(writer, colors, value, expected):
+    logger.add(writer, format="{message} {extra[order_id]}", colorize=False)
+
+    logger.opt(colors=colors).info(
+        Template("Got ", Interpolation(value), " in {order_id}"), order_id=42
+    )
+
+    result = writer.read()
+    assert result == "Got %s in 42 42\n" % expected

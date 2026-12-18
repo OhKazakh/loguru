@@ -2061,15 +2061,18 @@ class Logger:
 
     @staticmethod
     def _template_to_string(template):
-
-        def item_to_string(item):
+        # Returns the rendered message, and the same with braces of interpolated values escaped so
+        # it can safely be used as a format string (only the literal text may contain placeholders).
+        def item_to_strings(item):
             if isinstance(item, templatelib.Interpolation):
                 if isinstance(item.value, templatelib.Template):
                     return Logger._template_to_string(item.value)
-                return format(templatelib.convert(item.value, item.conversion), item.format_spec)
-            return item
+                value = format(templatelib.convert(item.value, item.conversion), item.format_spec)
+                return value, value.replace("{", "{{").replace("}", "}}")
+            return item, item
 
-        return "".join(item_to_string(item) for item in template)
+        strings = [item_to_strings(item) for item in template]
+        return "".join(s[0] for s in strings), "".join(s[1] for s in strings)
 
     def _log(self, level, from_decorator, options, message, args, kwargs):
         core = self._core
@@ -2158,7 +2161,9 @@ class Logger:
             exception = None
 
         if is_template(message):
-            message = self._template_to_string(message)
+            message, format_string = self._template_to_string(message)
+        else:
+            format_string = message
 
         log_record = {
             "elapsed": elapsed,
@@ -2194,14 +2199,14 @@ class Logger:
 
         if colors:
             if args or kwargs:
-                colored_message = Colorizer.prepare_message(message, args, kwargs)
+                colored_message = Colorizer.prepare_message(format_string, args, kwargs)
             else:
                 colored_message = Colorizer.prepare_simple_message(str(message))
             log_record["message"] = colored_message.stripped
         elif args or kwargs:
             colored_message = None
             try:
-                log_record["message"] = message.format(*args, **kwargs)
+                log_record["message"] = format_string.format(*args, **kwargs)
             except (KeyError, IndexError, AttributeError, ValueError) as e:
                 raise_formatting_error(e)
         else:
